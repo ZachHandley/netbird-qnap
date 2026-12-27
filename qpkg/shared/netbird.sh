@@ -220,6 +220,23 @@ start_service() {
     # Log qpkg.conf state for debugging
     log "qpkg.conf: WebUI=$(/sbin/getcfg $QPKG_NAME WebUI -f $CONF 2>/dev/null) Web_Port=$(/sbin/getcfg $QPKG_NAME Web_Port -f $CONF 2>/dev/null)"
 
+    # Keep the peer identity (WireGuard/SSH keys, profile) on the persistent
+    # data volume. NetBird defaults to /var/lib/netbird, which lives on QNAP's
+    # runtime root filesystem and is wiped on a full NAS reboot, so the peer
+    # would come back with a freshly generated key and "NeedsLogin".
+    # NB_STATE_DIR is honoured by client/internal/profilemanager (upstream).
+    NETBIRD_STATE_DIR="${QPKG_ROOT}/data"
+    mkdir -p "$NETBIRD_STATE_DIR" 2>/dev/null
+    # One-time migration of an already-registered peer; never overwrite
+    # persistent state once it exists.
+    if [ ! -f "$NETBIRD_STATE_DIR/default.json" ] && [ -f /var/lib/netbird/default.json ]; then
+        log "Migrating existing state from /var/lib/netbird to $NETBIRD_STATE_DIR"
+        cp -a /var/lib/netbird/. "$NETBIRD_STATE_DIR/" 2>>"$SVCLOG"
+    fi
+    chmod 700 "$NETBIRD_STATE_DIR" 2>/dev/null
+    export NB_STATE_DIR="$NETBIRD_STATE_DIR"
+    log "NB_STATE_DIR=$NB_STATE_DIR"
+
     # Start netbird daemon
     log "Starting netbird daemon..."
 
