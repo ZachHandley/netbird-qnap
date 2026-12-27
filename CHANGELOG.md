@@ -716,3 +716,29 @@ qpkg/shared/netbird.sh                   -- Service start/stop/restart script
 qpkg/shared/web/index.html               -- Settings UI (single-page HTML/JS)
 qpkg/shared/web/cgi-bin/netbird-api.cgi  -- CGI API for the settings UI
 ```
+
+---
+
+## Peer state survives a full NAS reboot (`81bb041`)
+
+**Date:** 2026-12-27
+**Upstream verified against:** netbird `v0.86.0`
+
+### Symptom
+
+After a cold boot the NAS dropped off the NetBird network: the peer came back
+with a freshly generated WireGuard key and sat in `NeedsLogin` (#3).
+
+### Root cause
+
+NetBird keeps its peer identity in `/var/lib/netbird` (`default.json`,
+`active_profile.json`). On QNAP that path is on the runtime root filesystem,
+which is rebuilt on every full reboot, so the identity was lost each time.
+
+### Fix
+
+`netbird.sh` exports `NB_STATE_DIR=${QPKG_ROOT}/data` before starting
+`netbird service run`. Upstream honours it in
+`client/internal/profilemanager/service.go:107` (state file
+`default.json`, `:122`). An already-registered peer is migrated once from
+`/var/lib/netbird`, and existing persistent state is never overwritten.
